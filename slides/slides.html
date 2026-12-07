@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Almaty Winter Smog: slides</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+body { margin: 0; font-family: "Helvetica Neue", Arial, sans-serif; color: #1d1d1f; }
+.s { width: 1280px; height: 720px; box-sizing: border-box; padding: 50px 70px; page-break-after: always; position: relative; overflow: hidden; }
+h1 { font-size: 46px; margin: 0 0 14px; }
+h2 { font-size: 34px; margin: 0 0 22px; border-bottom: 3px solid #c0392b; padding-bottom: 8px; }
+p, li { font-size: 24px; line-height: 1.45; }
+li { margin-bottom: 8px; }
+.big { font-size: 64px; font-weight: 700; color: #c0392b; }
+.row { display: flex; gap: 40px; align-items: center; }
+.kpi { flex: 1; background: #f6f8fa; border-radius: 10px; padding: 18px; text-align: center; }
+.kpi div { font-size: 20px; color: #555; }
+img { max-width: 100%; }
+table { border-collapse: collapse; font-size: 22px; }
+th, td { border: 1px solid #bbb; padding: 7px 14px; }
+th { background: #f0f0f0; }
+.foot { position: absolute; bottom: 22px; left: 70px; font-size: 14px; color: #777; }
+.title { background: #1d2b3a; color: #fff; }
+.title p { color: #d0d7de; }
+</style></head><body>
+
+<div class="s title"><div style="margin-top:150px">
+<h1>Almaty Winter Smog:<br>Which Weather Conditions Drive PM2.5?</h1>
+<p>CSS 330 Data Wrangling and Visualization: Final Project</p>
+<p>Audience: Almaty akimat (Department of Ecology) and residents</p>
+<p style="font-size:18px">Data: OpenAQ / AirNow hourly PM2.5 (2020–2025) + Open-Meteo ERA5 hourly weather</p></div></div>
+
+<div class="s"><h2>Why this topic, and the questions</h2>
+<ul><li>Almaty is in a mountain basin, and every winter the city disappears in smog.</li>
+<li><b>Q1</b> How bad is PM2.5, and when?</li>
+<li><b>Q2</b> Which weather conditions go with high PM2.5?</li>
+<li><b>Q3</b> Are winters getting better?</li>
+<li>Why this data: it is free, hourly, more than 5 years long and <b>raw</b>. Pollution alone can't answer Q2, so it is joined with weather.</li></ul></div>
+
+<div class="s"><h2>Two raw sources → one clean table</h2>
+<table><tr><th>Source</th><th>Raw form</th><th>License</th></tr>
+<tr><td>OpenAQ archive, loc. 8876 (AirNow feed)</td><td>1,555 gzip CSVs, 34,534 rows, local time + offset</td><td>US Public Domain</td></tr>
+<tr><td>Open-Meteo Historical API (ERA5)</td><td>JSON, 49,680 hourly rows, UTC</td><td>CC BY 4.0</td></tr></table>
+<p>Result: <b>35,129</b> matched hours → <b>1,399</b> valid days (at least 18 measured hours each)</p>
+<p style="font-size:20px;color:#555">The original State Dept. site is offline, so the same AirNow feed was taken from OpenAQ (owner not confirmed).</p></div>
+
+<div class="s"><h2>Wrangling: what was wrong → what I did</h2>
+<ul style="font-size:22px">
+<li>Two time zones (+06 → +05 in March 2024, while weather is in UTC) → everything converted to <b>UTC</b> before the join</li>
+<li>Missing hours were <i>absent rows</i> (30%, a 145-day gap) → full hourly grid, filling only gaps of 2 h or less</li>
+<li>57 negative values → NaN; 84 zeros kept (no long runs)</li>
+<li>18 isolated spikes → <b>flagged, not deleted</b> (winter peaks are real)</li>
+<li>Wind direction is circular → u/v components + 8 sectors; km/h → m/s</li>
+<li>Boundary layer height missing Jan–Jun 2024 → not filled; models drop those days</li></ul></div>
+
+<div class="s"><h2>Q1: Winter is the problem</h2>
+<div class="row"><div style="flex:1.4"><img src="../figures/01_monthly_heatmap.png"></div>
+<div style="flex:1"><div class="kpi"><span class="big">65</span><div>µg/m³ winter daily mean<br>(summer: 11)</div></div><br>
+<div class="kpi"><span class="big">96.5%</span><div>of winter days above WHO 15 µg/m³</div></div></div></div></div>
+
+<div class="s"><h2>Q2: Cold + low mixing layer = smog</h2>
+<img src="../figures/04_scatter_temperature_blh.png" style="width:100%">
+<p style="font-size:21px">Spearman ρ: boundary layer height <b>−0.77</b>, temperature <b>−0.73</b>. The relationship is non-linear, so Spearman (ranks) is stronger than Pearson (−0.51).</p></div>
+
+<div class="s"><h2>Q3: Better? We can't say for sure</h2>
+<div class="row"><div style="flex:1.2"><img src="../figures/06_winter_comparison.png"></div>
+<div style="flex:1"><p>Dec–Feb means: 110 → 57 → 80 → 50 → 58 µg/m³</p>
+<p>The early winters have only 37–52 valid days, and 2020/21 was the coldest.</p>
+<p><b>No reliable trend</b>: every winter had ≥ 95.6% of days above WHO.</p></div></div></div>
+
+<div class="s"><h2>Advanced 1: Statistical tests</h2>
+<ul><li>Daily PM2.5 is skewed (Shapiro p ≈ 0) → <b>Mann-Whitney U</b>, not a plain t-test</li>
+<li>Heating vs non-heating season: median 32.2 vs 11.2 µg/m³, p ≈ 1.6e-157, effect r = 0.83 (large)</li>
+<li><b>Chi-square</b>, stagnant day (BLH &lt; 222 m) × day above 35 µg/m³: χ² = 346.7, Cramér's V = 0.53</li>
+<li><b>45%</b> of stagnant days exceed 35 µg/m³, against <b>0.3%</b> of other days</li>
+<li>Caveat: consecutive days are not independent, so p-values are optimistic; effect sizes matter more</li></ul></div>
+
+<div class="s"><h2>Advanced 2: Baseline vs improved model</h2>
+<div class="row"><div style="flex:1">
+<table><tr><th>Test year (Nov 24 – Nov 25)</th><th>MAE</th><th>R²</th></tr>
+<tr><td>Monthly mean</td><td>12.18</td><td>0.36</td></tr>
+<tr><td>Temperature only</td><td>11.59</td><td>0.51</td></tr>
+<tr><td><b>Multiple regression (log)</b></td><td><b>10.52</b></td><td><b>0.56</b></td></tr>
+<tr><td>Random forest</td><td>11.14</td><td>0.42</td></tr></table>
+<p style="font-size:20px">Time-based split, not random (days are autocorrelated)</p></div>
+<div style="flex:1"><p style="font-size:22px">At the same weather:</p><ul style="font-size:22px">
+<li>−5.8% per +1 °C</li><li>−6.4% per +100 m of mixing height</li><li><b>+29% in the heating season</b></li></ul></div></div></div>
+
+<div class="s"><h2>Dashboard</h2>
+<ul><li><code>dashboard/dashboard.html</code>: interactive, multi-view, works offline</li>
+<li>KPI tiles: mean PM2.5, % of days above WHO, worst day, number of days</li>
+<li>Views: time series with WHO line, month × year heatmap, scatter vs temperature, hourly profile, wind direction</li>
+<li>Filters: year, season, heating season, month (they update every view)</li>
+<li>Tableau-ready CSVs and a build guide in <code>dashboard/</code></li></ul>
+<p style="font-size:20px;color:#555">[Live demo]</p></div>
+
+<div class="s"><h2>Recommendations</h2>
+<p><b>Akimat</b></p><ul style="font-size:22px">
+<li>Issue "stagnation day" alerts from forecasts of mixing height and temperature, with temporary measures on those days (coal-burning limits, traffic).</li>
+<li>Target heating emissions: gasify the private sector and finish the CHP-2 gas conversion.</li>
+<li>Add PM2.5 monitors in other districts, since one monitor is not enough.</li></ul>
+<p><b>Residents</b>: on cold, calm days, limit outdoor exercise and use purifiers or N95 masks.</p></div>
+
+<div class="s"><h2>Limitations and sources</h2>
+<ul style="font-size:21px"><li>One monitor with unconfirmed owner; about 30% of hours missing</li>
+<li>Weather is ERA5 grid data, not a station; mixing height missing Jan–Jun 2024</li>
+<li>Correlation is not causation: there are no emissions data</li>
+<li>Hour labels may be shifted (lag check), so all conclusions use daily means</li></ul>
+<p style="font-size:17px">Sources: OpenAQ archive, location 8876 (AirNow), US Public Domain · Open-Meteo Historical Weather API (ERA5), CC BY 4.0 · WHO Global Air Quality Guidelines (2021) · US EPA AQI breakpoints</p>
+<p class="big" style="font-size:40px;color:#1d2b3a">Thank you! Questions?</p></div>
+</body></html>

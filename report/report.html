@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Almaty Winter Smog: Which Weather Conditions Drive PM2.5?</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 16mm 16mm; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 10.2pt; line-height: 1.42; color: #1d1d1f; }
+  h1 { font-size: 17pt; margin: 0 0 2px; }
+  .sub { color: #555; margin: 0 0 10px; font-size: 9.5pt; }
+  h2 { font-size: 12pt; margin: 14px 0 4px; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+  p { margin: 4px 0 6px; }
+  ul, ol { margin: 4px 0 6px 18px; padding: 0; }
+  li { margin-bottom: 2px; }
+  table { border-collapse: collapse; margin: 6px 0; font-size: 9pt; }
+  th, td { border: 1px solid #bbb; padding: 3px 7px; text-align: left; }
+  th { background: #f0f0f0; }
+  figure { margin: 6px 0 8px; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; }
+  figcaption { font-size: 8.5pt; color: #555; }
+  .box { background: #f6f8fa; border-left: 3px solid #c0392b; padding: 6px 10px; margin: 6px 0; }
+  .small { font-size: 8.6pt; }
+</style>
+</head>
+<body>
+
+<h1>Almaty Winter Smog: Which Weather Conditions Drive PM2.5?</h1>
+<p class="sub">CSS 330 Data Wrangling and Visualization: Final Project report · Individual work · December 2026<br>
+Audience: Almaty city akimat (Department of Ecology and Environment) and Almaty residents</p>
+
+<div class="box"><b>Main message.</b> Almaty's air is clean in summer but in winter daily PM2.5 averages 65 µg/m³, more than four times the WHO 24-hour guideline (15 µg/m³), and 96.5% of winter days are above it. The days that go worst are cold, windless days when the atmosphere's mixing layer collapses to a couple of hundred metres. Heating-season emissions plus this "lid" explain most of the problem, so action should target heating emissions and stagnation-day warnings.</div>
+
+<h2>1. Question and why this data</h2>
+<p>Almaty sits in a basin under the Trans-Ili Alatau mountains and is known for heavy winter smog. I wanted to know three things: <b>(Q1)</b> how bad PM2.5 is and when, <b>(Q2)</b> which weather conditions go with high PM2.5, and <b>(Q3)</b> whether winters are getting better. These questions matter for the city (heating policy, alerts) and for residents (when to limit time outdoors). I chose hourly monitor data because it is free, long (5+ years) and raw, and weather data because smog is known to depend on meteorology. Neither source alone answers Q2.</p>
+
+<h2>2. Data sources (two sources combined)</h2>
+<table>
+<tr><th>Source</th><th>What</th><th>Period / size</th><th>License</th></tr>
+<tr><td>OpenAQ public archive (<code>s3://openaq-data-archive</code>), location 8876 "Almaty", provider AirNow</td><td>Hourly PM2.5 (µg/m³), local time with UTC offset</td><td>2020-04-09 to 2025-11-14; 1,555 daily CSV files, 34,534 rows</td><td>US Public Domain (as labelled by OpenAQ)</td></tr>
+<tr><td>Open-Meteo Historical Weather API (ERA5 reanalysis), 43.27 N 76.95 E</td><td>Hourly temperature, humidity, wind, precipitation, pressure, boundary layer height (BLH)</td><td>2020-04-01 to 2025-11-30; 49,680 hours</td><td>CC BY 4.0</td></tr>
+</table>
+<p class="small">The U.S. State Department "DOS AirNow" historical site that originally hosted the U.S. Consulate files no longer resolves, so the same AirNow feed was taken from OpenAQ. OpenAQ lists the owner as "Unknown Governmental Organization". That this is the Consulate monitor is an assumption. No personal data were collected.</p>
+
+<h2>3. Wrangling: what was wrong and what I did</h2>
+<table>
+<tr><th>Problem in the raw data</th><th>What I did</th><th>Rows affected</th></tr>
+<tr><td>1,555 separate gzip files; 7 constant columns</td><td>Concatenated with <code>glob</code> + <code>pd.concat</code>; dropped constant columns</td><td>34,534 rows kept</td></tr>
+<tr><td>Two time zones: PM2.5 in local time with offset (+06:00, then +05:00 after the March 2024 switch); weather in UTC</td><td>Converted both to UTC and joined on UTC hour; local time (Asia/Almaty) used only for calendar features</td><td>All rows; 191 rows (1 to 8 March 2024) flagged as uncertain</td></tr>
+<tr><td>Negative PM2.5 (down to −3 µg/m³), physically impossible</td><td>Set to missing</td><td>57</td></tr>
+<tr><td>Zeros</td><td>Kept (never in runs longer than 3 h, so not a dead sensor)</td><td>84 kept</td></tr>
+<tr><td>Sudden isolated spikes</td><td>Flagged (<code>is_spike</code>), not deleted: high winter values are real smog</td><td>18 flagged</td></tr>
+<tr><td>Missing hours are absent rows, not NaN (about 30%, longest gap 145 days in 2022)</td><td>Re-indexed to a full hourly grid; interpolated only gaps of 2 h or less; longer gaps left missing</td><td>14,542 missing hours made visible; 652 filled</td></tr>
+<tr><td>Wind in km/h, direction is circular (cannot average degrees)</td><td>Converted to m/s; split into u/v components and 8 compass sectors</td><td>All weather rows</td></tr>
+<tr><td>BLH missing Jan to Jun 2024 in the weather source</td><td>Not filled; models drop those days</td><td>173 days</td></tr>
+<tr><td>Partial days bias daily means</td><td>Daily table keeps days with at least 18 measured hours</td><td>1,399 days kept, 175 dropped</td></tr>
+</table>
+<p>Result: an hourly table (35,129 rows × 23 columns) and a daily table (1,399 days × 18 columns) in <code>data/clean/</code>. The notebook prints a cleaning log with before and after counts.</p>
+
+<h2>4. Analysis</h2>
+<p><b>Q1. How bad is it, and when?</b> The month × year pivot table (Fig. 1) shows a clear seasonal cycle. Summer months sit at 8 to 15 µg/m³, while December to February reach 45 to 110 µg/m³.</p>
+<table>
+<tr><th>Season</th><th>Mean daily PM2.5</th><th>Median</th><th>% days &gt; WHO 15 µg/m³</th><th>% days &gt; 35 µg/m³</th></tr>
+<tr><td>Winter (Dec to Feb)</td><td>65.3</td><td>59.2</td><td>96.5%</td><td>72.7%</td></tr>
+<tr><td>Spring</td><td>17.0</td><td>14.0</td><td>43.7%</td><td>6.3%</td></tr>
+<tr><td>Summer</td><td>10.8</td><td>10.4</td><td>8.1%</td><td>0.0%</td></tr>
+<tr><td>Autumn</td><td>25.1</td><td>19.1</td><td>68.0%</td><td>18.5%</td></tr>
+</table>
+<p>The mean over all valid days is 28.5 µg/m³, 5.7 times the WHO annual guideline of 5 µg/m³. <i>What this does not show:</i> one monitor cannot describe the whole city. Districts higher up the slope or near the CHP plants will differ.</p>
+
+<figure><img src="../figures/01_monthly_heatmap.png" style="width:84%"><figcaption>Fig. 1. Mean daily PM2.5 by month and year (pivot table). Blank cells are periods without data.</figcaption></figure>
+
+<p><b>Q2. Which weather goes with high PM2.5?</b> On daily data, the strongest relationships are with boundary layer height (Spearman ρ = −0.77) and temperature (ρ = −0.73). Northern wind components (ρ = −0.50 for v-wind), pressure (0.47) and humidity (0.37) follow. Pearson values are weaker (BLH −0.51) because the relationship is strongly non-linear: PM2.5 explodes once BLH drops below about 200 m (Fig. 2). Spearman uses ranks and captures that monotonic shape. In the heating season, the median PM2.5 is 46 µg/m³ on days with northern wind against 21 µg/m³ with southern (mountain) wind. <i>What this does not show:</i> correlation is not causation. Cold days are also high-heating days, so temperature mixes the "more emissions" and "less mixing" effects. Temperature and BLH are themselves correlated (r = 0.81).</p>
+
+<figure><img src="../figures/04_scatter_temperature_blh.png" style="width:96%"><figcaption>Fig. 2. Daily PM2.5 vs temperature and vs boundary layer height, by season. Dashed line = WHO 24-h guideline.</figcaption></figure>
+
+<p><b>Q3. Is it getting better?</b> Winter (Dec to Feb) means were 109.7 (2020/21), 57.3 (2021/22), 80.4 (2022/23), 49.6 (2023/24) and 58.3 µg/m³ (2024/25). The two most complete winters (84 and 90 valid days) are lower than the earlier ones. However, the early winters have only 37 to 52 valid days, and 2020/21 was the coldest (−6.5 °C). <b>No reliable trend can be claimed.</b> Every winter had at least 95.6% of days above the WHO guideline.</p>
+
+<h2>5. Advanced part: statistical tests and a predictive model</h2>
+<p><b>Tests.</b> Daily PM2.5 is strongly right-skewed (Shapiro-Wilk p &lt; 1e-19 for both groups), so I used the non-parametric <b>Mann-Whitney U</b> test. Heating-season days (median 32.2 µg/m³) against non-heating days (11.2 µg/m³) gave U = 446,448, p ≈ 1.6e-157, rank-biserial r = 0.83 (large effect). A Welch t-test on log values agrees (t = 35.3) and gives a ratio of typical levels of 3.0×. A <b>chi-square test</b> of "stagnant day" (BLH below its median of 222 m) × "day above 35 µg/m³" gives χ² = 346.7, p ≈ 2e-77, Cramér's V = 0.53. 45.0% of stagnant days exceed 35 µg/m³, against 0.3% of other days. <i>Limit:</i> consecutive days are not independent, so the p-values are too optimistic. The effect sizes are the more honest result.</p>
+
+<p><b>Model.</b> I predicted daily log(PM2.5) from weather and calendar features. I used a <b>time-based split</b> (train: 850 days up to 2024-10-31; test: 376 days from 2024-11-01) because a random split would leak information between neighbouring, autocorrelated days.</p>
+<table>
+<tr><th>Model (test year)</th><th>MAE µg/m³</th><th>RMSE µg/m³</th><th>R²</th></tr>
+<tr><td>Baseline 1: monthly mean</td><td>12.18</td><td>19.67</td><td>0.36</td></tr>
+<tr><td>Baseline 2: temperature only</td><td>11.59</td><td>17.17</td><td>0.51</td></tr>
+<tr><td><b>Multiple linear regression (log target)</b></td><td><b>10.52</b></td><td><b>16.37</b></td><td><b>0.56</b></td></tr>
+<tr><td>Random forest</td><td>11.14</td><td>18.72</td><td>0.42</td></tr>
+</table>
+<p>The interpretable regression wins on the test year. The random forest overfits the training period and extrapolates poorly into the worst winter days. Because the target is in logs, coefficients read as % changes, all else equal:</p>
+<ul>
+<li>PM2.5 falls by about <b>5.8% per +1 °C</b>.</li>
+<li>It falls by <b>6.4% per +100 m of BLH</b>.</li>
+<li>It falls by 2.5% per mm of rain.</li>
+<li>It falls by 8.9% per +1 m/s of southern (mountain) wind.</li>
+<li>It is <b>29% higher in the heating season</b>, even at the same weather.</li>
+</ul>
+<p>Wind speed alone (p = 0.89) and weekend (p = 0.31) had no clear effect. Validity checks: residual plots, VIF (temperature VIF 7.6, so its coefficient is less stable) and permutation importance (BLH dominates in the forest). Humidity and pressure change sign in the multivariable model, a symptom of collinearity, so they are not interpreted.</p>
+
+<figure><img src="../figures/08_model_test_residuals.png" style="width:88%"><figcaption>Fig. 3. Test year (Nov 2024 to Nov 2025): measured vs predicted daily PM2.5, and residuals.</figcaption></figure>
+
+<h2>6. Dashboard</h2>
+<p><code>dashboard/dashboard.html</code> is an interactive, multi-view dashboard. It has KPI tiles (mean PM2.5, % days above WHO, worst day, number of days), a daily time series with the WHO line and range slider, a month × year heatmap, a PM2.5 vs temperature scatter, an hourly profile and a wind-direction view. Year, season, heating-season and month filters update every view. Tableau-ready extracts and a step-by-step Tableau Public / Power BI guide are in <code>dashboard/</code>.</p>
+
+<h2>7. Findings and recommendations</h2>
+<ol>
+<li><b>Winter smog is the problem, not year-round pollution.</b> 96.5% of winter days exceed the WHO 24-h guideline and 72.7% exceed 35 µg/m³. In summer only 8.1% exceed 15 µg/m³.</li>
+<li><b>Stagnation is the trigger.</b> When the mixing layer is below 222 m, 45% of days exceed 35 µg/m³; above it, almost none (0.3%).</li>
+<li><b>Emissions matter on top of weather.</b> The heating season adds about 29% even at equal weather, which points to heating and combustion sources.</li>
+<li><b>Weather alone predicts a useful part of the variation</b> (R² = 0.56 on an unseen year). A next-day forecast of BLH and temperature can work as an early warning.</li>
+</ol>
+<p><b>For the akimat:</b></p>
+<ul>
+<li>Issue "stagnation day" alerts from ERA5/GFS-type BLH and temperature forecasts. Pair them with temporary measures on those days: limits on coal burning in the private sector, traffic restrictions, and a work-from-home advisory.</li>
+<li>Prioritise heating emissions: gasification of the private sector, and the CHP-2 gas conversion.</li>
+<li>Add PM2.5 monitors in other districts, since one monitor is a weak basis for city policy.</li>
+</ul>
+<p><b>For residents:</b> on cold, calm, foggy days, limit outdoor exercise, especially children and people with heart or lung conditions. Use air purifiers and well-fitting masks (N95/FFP2).</p>
+
+<h2>8. Limitations</h2>
+<ul class="small">
+<li>There is one monitor, and its owner is not confirmed.</li>
+<li>About 30% of hours are missing, and the early winters are under-covered.</li>
+<li>Weather is ERA5 reanalysis for a ~10 km grid cell, not a station.</li>
+<li>BLH is missing for January to June 2024.</li>
+<li>There are no emissions or traffic data, so causes are inferred, not measured.</li>
+<li>The hourly profile peaks at 16:00 local, but nights are usually worst in Almaty. A lag check found that PM2.5 at hour <i>t</i> matches BLH best at <i>t</i> + 8 h in winter (ρ = −0.30; +10 h in summer), and the match is about 0 at lag 0. That is either a real delay (on a 24-hour cycle, an 8 h lead is also a 16 h lag) or the hour labels being about 8 h early. We cannot tell which, so the data were not shifted, hourly results are treated with caution, and all main conclusions use daily means.</li>
+<li>The test p-values assume independent days.</li>
+</ul>
+
+<h2>References</h2>
+<ol class="small">
+<li>OpenAQ. Open air quality data archive, location 8876 (Almaty), AWS Open Data Registry, <code>s3://openaq-data-archive</code>. https://explore.openaq.org/locations/8876. Accessed 2026-12-07. Original provider: AirNow (U.S. EPA / U.S. Department of State). US Public Domain.</li>
+<li>Open-Meteo. Historical Weather API (ERA5 / ERA5-Land reanalysis, Copernicus Climate Change Service). https://archive-api.open-meteo.com/v1/archive. Accessed 2026-12-07. CC BY 4.0.</li>
+<li>Hersbach, H. et al. (2020). The ERA5 global reanalysis. <i>Q. J. R. Meteorol. Soc.</i> 146, 1999 to 2049.</li>
+<li>World Health Organization (2021). WHO global air quality guidelines: particulate matter (PM2.5 and PM10), ozone, nitrogen dioxide, sulfur dioxide and carbon monoxide. Geneva: WHO.</li>
+<li>U.S. EPA. Technical Assistance Document for the Reporting of Daily Air Quality: the Air Quality Index (AQI), PM2.5 breakpoints (2012 table, used for dashboard categories).</li>
+</ol>
+<p class="small">Code: <code>notebook.ipynb</code> (runs top to bottom), <code>scripts/download_data.py</code>. Full source details: <code>data/SOURCES.md</code>.</p>
+</body>
+</html>
